@@ -1,0 +1,167 @@
+/* ============================================================================
+ * Java CUP Grammar Specification for SigmaX — Regex to DFA Visualizer
+ * File: parser.cup
+ *
+ * Generates: RegexParser.java and sym.java
+ * Consumes tokens from: JFlex-generated RegexScanner (scanner.jflex)
+ * Produces: Abstract Syntax Tree (ASTNode)
+ *
+ * Unambiguous LALR(1) Regular Expression Grammar:
+ *   regex       ::= union_expr
+ *   union_expr  ::= union_expr UNION concat_expr     (Prec 1, left-associative)
+ *                 | concat_expr
+ *   concat_expr ::= concat_expr quant_expr           (Prec 2, left-associative)
+ *                 | quant_expr
+ *   quant_expr  ::= atom STAR                        (Prec 3, postfix unary)
+ *                 | atom PLUS
+ *                 | atom OPTIONAL
+ *                 | atom
+ *   atom        ::= SYMBOL
+ *                 | EPSILON
+ *                 | LPAREN union_expr RPAREN
+ * ============================================================================ */
+
+import java_cup.runtime.Symbol;
+
+parser code {:
+    private String tokenName(int symId) {
+        switch (symId) {
+            case sym.SYMBOL:   return "SYMBOL";
+            case sym.EPSILON:  return "EPSILON";
+            case sym.UNION:    return "UNION";
+            case sym.STAR:     return "STAR";
+            case sym.PLUS:     return "PLUS";
+            case sym.OPTIONAL: return "OPTIONAL";
+            case sym.LPAREN:   return "LPAREN";
+            case sym.RPAREN:   return "RPAREN";
+            case sym.EOF:      return "EOF";
+            default:           return "UNKNOWN";
+        }
+    }
+
+    private String describeSyntaxError(Symbol cur) {
+        int line = cur != null && cur.left > 0 ? cur.left : 1;
+        int col = cur != null && cur.right >= 0 ? cur.right : 0;
+        String lexeme = (cur != null && cur.value != null) ? String.valueOf(cur.value) : "EOF";
+        int symId = cur != null ? cur.sym : sym.EOF;
+
+        if (symId == sym.EOF) {
+            return "Syntax error at line " + line + ", column " + col
+                + ": unexpected end of expression (unmatched '(' or missing operand after operator).";
+        }
+        if (symId == sym.RPAREN) {
+            return "Syntax error at line " + line + ", column " + col
+                + ": unexpected ')' (unmatched closing parenthesis, empty '()', or missing operand before ')').";
+        }
+        if (symId == sym.UNION) {
+            return "Syntax error at line " + line + ", column " + col
+                + ": unexpected '|' (leading union or empty alternation branch).";
+        }
+        if (symId == sym.STAR || symId == sym.PLUS || symId == sym.OPTIONAL) {
+            return "Syntax error at line " + line + ", column " + col
+                + ": unexpected operator '" + lexeme
+                + "' (missing operand or invalid consecutive quantifier — use parentheses for nested repetition).";
+        }
+        return "Syntax error at line " + line + ", column " + col
+            + ": unexpected token '" + lexeme + "' (" + tokenName(symId) + ").";
+    }
+
+    @Override
+    public void syntax_error(Symbol cur_token) {
+        int line = cur_token != null && cur_token.left > 0 ? cur_token.left : 1;
+        int col = cur_token != null && cur_token.right >= 0 ? cur_token.right : 0;
+        String lexeme = (cur_token != null && cur_token.value != null) ? String.valueOf(cur_token.value) : "EOF";
+        String tokType = cur_token != null ? tokenName(cur_token.sym) : "EOF";
+        throw CompilerException.syntax(
+            describeSyntaxError(cur_token),
+            line,
+            col,
+            col,
+            lexeme,
+            tokType
+        );
+    }
+
+    @Override
+    public void unrecovered_syntax_error(Symbol cur_token) {
+        syntax_error(cur_token);
+    }
+
+    @Override
+    public void report_error(String message, Object info) {
+        if (info instanceof Symbol) {
+            syntax_error((Symbol) info);
+        } else {
+            throw CompilerException.syntax("Syntax error: " + message, 1, 0, 0, "", "ERROR");
+        }
+    }
+
+    @Override
+    public void report_fatal_error(String message, Object info) {
+        report_error(message, info);
+    }
+:};
+
+/* ─── Terminals (matching tokens emitted by scanner.jflex) ────────────────── */
+terminal String SYMBOL;
+terminal String EPSILON;
+terminal String UNION;
+terminal String STAR;
+terminal String PLUS;
+terminal String OPTIONAL;
+terminal String LPAREN;
+terminal String RPAREN;
+
+/* ─── Non-Terminals ───────────────────────────────────────────────────────── */
+non terminal ASTNode regex;
+non terminal ASTNode union_expr;
+non terminal ASTNode concat_expr;
+non terminal ASTNode quant_expr;
+non terminal ASTNode atom;
+
+/* ─── Operator Precedence & Associativity (lowest to highest) ─────────────── */
+precedence left UNION;
+precedence left STAR, PLUS, OPTIONAL;
+
+start with regex;
+
+/* ─── Grammar Productions & AST Semantic Actions ──────────────────────────── */
+
+regex ::=
+    union_expr:e
+    {: RESULT = e; :}
+    ;
+
+union_expr ::=
+    union_expr:l UNION:op concat_expr:r
+    {: RESULT = ASTNode.binary("Union", "|", l, r, opleft, opright, opright); :}
+  | concat_expr:e
+    {: RESULT = e; :}
+    ;
+
+concat_expr ::=
+    concat_expr:l quant_expr:r
+    {: RESULT = ASTNode.binary("Concat", ".", l, r, rleft, rright, rright); :}
+  | quant_expr:e
+    {: RESULT = e; :}
+    ;
+
+quant_expr ::=
+    atom:a STAR:op
+    {: RESULT = ASTNode.unary("Star", "*", a, opleft, opright, opright); :}
+  | atom:a PLUS:op
+    {: RESULT = ASTNode.unary("Plus", "+", a, opleft, opright, opright); :}
+  | atom:a OPTIONAL:op
+    {: RESULT = ASTNode.unary("Optional", "?", a, opleft, opright, opright); :}
+  | atom:a
+    {: RESULT = a; :}
+    ;
+
+atom ::=
+    SYMBOL:s
+    {: RESULT = ASTNode.literal(s, sleft, sright, sright); :}
+  | EPSILON:e
+    {: RESULT = ASTNode.epsilon(e, eleft, eright, eright); :}
+  | LPAREN union_expr:e RPAREN
+    {: RESULT = e; :}
+    ;
