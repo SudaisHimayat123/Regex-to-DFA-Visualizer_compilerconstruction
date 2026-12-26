@@ -1,4 +1,4 @@
-# SigmaX — Regex to DFA Visualizer (JFlex + Java CUP)
+Regex to DFA Visualizer (JFlex + Java CUP)
 
 > Interactive Compiler Construction project implementing the full regular expression compilation pipeline — **JFlex Scanner (`scanner.jflex`) → Java CUP Parser (`parser.cup`) → AST → Thompson NFA → Subset DFA → Hopcroft Minimized DFA** — with independent phase execution, AST visualization, phase-wise simulators, and PNG export.
 
@@ -14,8 +14,8 @@
 ## Project Information
 
 - **Course:** Compiler Construction — Computer Science, COMSATS University
-- **Team Members:** Sudais Himayat (FA23-BCS-109), Shahab Ibrar (FA23-BCS-103)
-- **Instructor:** Ma'am Muniba Firdous
+- **Team Members:** Sudais Himayat (FA23-BCS-109)
+- 
 
 ---
 
